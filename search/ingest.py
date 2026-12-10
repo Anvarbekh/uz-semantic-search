@@ -8,7 +8,7 @@ from django.utils import timezone
 
 from . import embeddings
 from .models import Chunk, Document
-from .text import chunk_text, clean_text, for_embedding
+from .text import chunk_text, clean_text, for_embedding, is_noise
 
 log = logging.getLogger(__name__)
 
@@ -55,6 +55,7 @@ def build_chunks(pages: list[tuple[int, str]]) -> list[tuple[int, int, str]]:
             max_chars=settings.CHUNK_MAX_CHARS,
             overlap=settings.CHUNK_OVERLAP_CHARS,
         )
+        pieces = [p for p in pieces if not is_noise(p)]
         result.extend((page_number, i, piece) for i, piece in enumerate(pieces))
     return result
 

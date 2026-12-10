@@ -63,6 +63,23 @@ def for_embedding(text: str) -> str:
     return normalize_apostrophes(cyrillic_to_latin(text))
 
 
+_URL_RE = re.compile(r"https?://|www\.", re.IGNORECASE)
+
+
+def is_noise(chunk: str) -> bool:
+    """Reference lists, link lists and number tables.
+
+    They answer no question, but their vectors sit close to every short query,
+    so they push real results down. A chunk is noise if it holds 2+ links, or
+    if more than a quarter of its letters-and-digits are digits.
+    """
+    if len(_URL_RE.findall(chunk)) >= 2:
+        return True
+    letters = sum(ch.isalpha() for ch in chunk)
+    digits = sum(ch.isdigit() for ch in chunk)
+    return letters == 0 or digits / (letters + digits) > 0.25
+
+
 _SENTENCE_END = re.compile(r"(?<=[.!?…])\s+")
 
 

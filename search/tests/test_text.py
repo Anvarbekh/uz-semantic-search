@@ -5,6 +5,7 @@ from search.text import (
     clean_text,
     cyrillic_to_latin,
     for_embedding,
+    is_noise,
     normalize_apostrophes,
 )
 
@@ -79,3 +80,22 @@ class ChunkTests(SimpleTestCase):
     def test_tiny_fragments_are_dropped(self):
         self.assertEqual(chunk_text("12"), [])
         self.assertEqual(chunk_text(""), [])
+
+
+class NoiseTests(SimpleTestCase):
+    def test_reference_list_with_links_is_noise(self):
+        refs = (
+            "NTA: 073167959 (http://data.bibliotheken.nl/id/thes/p073167959) · SELIBR: 259304 "
+            "(https://libris.kb.se/auth/259304) · SUDOC: 027333868 (https://www.idref.fr/027333868)"
+        )
+        self.assertTrue(is_noise(refs))
+
+    def test_number_table_is_noise(self):
+        self.assertTrue(is_noise("2019 1 234 567 2020 1 245 890 2021 1 260 001 2022 1 270 345 jami"))
+
+    def test_normal_text_is_kept(self):
+        self.assertFalse(is_noise("243-modda. Mehnatga haq to'lash ish beruvchi tomonidan har oyda amalga oshiriladi."))
+        self.assertFalse(is_noise("Aholisi 375,0 ming kishi (2026.07.01). Ko'chalar soni 622 ta, asosiy magistrallari bor."))
+
+    def test_one_link_in_prose_is_kept(self):
+        self.assertFalse(is_noise("Batafsil ma'lumot rasmiy saytda berilgan: https://lex.uz, u yerda qonun matni to'liq."))
