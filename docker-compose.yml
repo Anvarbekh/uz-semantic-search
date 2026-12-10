@@ -1,0 +1,56 @@
+x-app: &app
+  build: .
+  image: uz-semantic-search
+  environment:
+    POSTGRES_DB: search
+    POSTGRES_USER: search
+    POSTGRES_PASSWORD: search
+    POSTGRES_HOST: db
+    DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:-change-me-in-production}
+    DJANGO_ALLOWED_HOSTS: ${DJANGO_ALLOWED_HOSTS:-*}
+  volumes:
+    - media:/app/media
+
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_DB: search
+      POSTGRES_USER: search
+      POSTGRES_PASSWORD: search
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U search -d search"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  # One-shot job: creates the pgvector extension and the tables, then exits.
+  migrate:
+    <<: *app
+    command: python manage.py migrate --noinput
+    depends_on:
+      db:
+        condition: service_healthy
+
+  web:
+    <<: *app
+    ports:
+      - "${PORT:-8000}:8000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  # Reads PDFs, cuts them into chunks and computes embeddings in the background.
+  worker:
+    <<: *app
+    command: python manage.py run_worker
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  media:
