@@ -1,0 +1,28 @@
+<div id="documents" data-busy="{{ any_busy|yesno:'1,0' }}" data-url="{% url 'documents' %}">
+  {% if documents %}
+    <ul class="docs">
+      {% for d in documents %}
+        <li class="doc">
+          <div class="doc-main">
+            <a class="doc-name" href="{% url 'file' d.pk %}" target="_blank" rel="noopener">{{ d.name }}</a>
+            {% if d.is_ready %}
+              <span class="doc-meta">{{ d.pages }} sahifa, {{ d.chunks_count }} bo'lak</span>
+            {% elif d.status == 'failed' %}
+              <span class="doc-meta doc-error">{{ d.error }}</span>
+            {% endif %}
+          </div>
+          <span class="badge badge-{{ d.status }}">
+            {% if d.is_ready %}Tayyor{% elif d.status == 'failed' %}Xato{% else %}Tayyor emas{% endif %}
+            {% if d.status == 'pending' %}<small>navbatda</small>{% elif d.status == 'processing' %}<small>qayta ishlanmoqda</small>{% endif %}
+          </span>
+          <form method="post" action="{% url 'delete' d.pk %}" onsubmit="return confirm('«{{ d.name|escapejs }}» o\'chirilsinmi?')">
+            {% csrf_token %}
+            <button class="btn-icon" title="O'chirish" aria-label="O'chirish">&times;</button>
+          </form>
+        </li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <p class="muted">Hozircha hujjat yo'q. PDF fayl yuklang.</p>
+  {% endif %}
+</div>

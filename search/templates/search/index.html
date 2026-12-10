@@ -1,0 +1,84 @@
+{% load static search_extras %}<!doctype html>
+<html lang="uz">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hujjatlardan ma'noviy qidiruv</title>
+  <link rel="stylesheet" href="{% static 'search/style.css' %}">
+</head>
+<body>
+<main>
+  <header>
+    <h1>Hujjatlardan ma'noviy qidiruv</h1>
+    <p class="muted">So'z, ibora yoki gap yozing: so'rovga ma'no jihatidan eng yaqin joylar topiladi.</p>
+  </header>
+
+  {% if messages %}
+    <div class="messages">
+      {% for m in messages %}<div class="msg msg-{{ m.level_tag }}">{{ m }}</div>{% endfor %}
+    </div>
+  {% endif %}
+
+  <form class="search" method="get" action="{% url 'index' %}">
+    <input type="search" name="q" value="{{ query }}" maxlength="500" autofocus
+           placeholder="Masalan: ish haqi qanday hisoblanadi" aria-label="Qidiruv">
+    <button type="submit">Qidirish</button>
+  </form>
+
+  {% if searched %}
+    <section class="results">
+      {% if not_ready %}
+        <p class="note">{{ not_ready }} ta hujjat hali tayyor emas, ular qidiruvga kirmagan.</p>
+      {% endif %}
+      {% if hits %}
+        <h2>Eng yaqin {{ hits|length }} ta natija</h2>
+        <ol>
+          {% for h in hits %}
+            <li class="hit">
+              <div class="hit-head">
+                <a href="{% url 'file' h.document.pk %}#page={{ h.page }}" target="_blank" rel="noopener">{{ h.document.name }}</a>
+                <span class="page">{{ h.page }}-sahifa</span>
+                <span class="sim" title="Kosinus o'xshashligi">{{ h.similarity }}%</span>
+              </div>
+              <div class="bar"><div style="width: {{ h.similarity }}%"></div></div>
+              <p class="snippet">{{ h.text|highlight:query }}</p>
+            </li>
+          {% endfor %}
+        </ol>
+      {% else %}
+        <p class="muted">Hech narsa topilmadi. Hujjatlar yuklanganini va «Tayyor» holatida ekanini tekshiring.</p>
+      {% endif %}
+    </section>
+  {% endif %}
+
+  <section class="panel">
+    <h2>Hujjatlar</h2>
+    <form class="upload" method="post" action="{% url 'upload' %}" enctype="multipart/form-data">
+      {% csrf_token %}
+      <input type="file" name="files" accept="application/pdf,.pdf" multiple required>
+      <button type="submit">Yuklash</button>
+    </form>
+    <p class="muted small">Faqat PDF, har biri {{ max_upload_mb }} MB gacha.</p>
+    {% include "search/_documents.html" %}
+  </section>
+</main>
+
+<script>
+  // While any file is still being processed, refresh the list every 3 seconds
+  // so "Tayyor emas" turns into "Tayyor" without reloading the page.
+  (function poll() {
+    var box = document.getElementById('documents');
+    if (!box || box.dataset.busy !== '1') return;
+    setTimeout(function () {
+      fetch(box.dataset.url, {headers: {'X-Requested-With': 'fetch'}})
+        .then(function (r) { return r.text(); })
+        .then(function (html) {
+          box.outerHTML = html;
+          poll();
+        })
+        .catch(function () { setTimeout(poll, 5000); });
+    }, 3000);
+  })();
+</script>
+</body>
+</html>
