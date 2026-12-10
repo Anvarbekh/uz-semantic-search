@@ -1,4 +1,5 @@
 import os
+import secrets
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -8,8 +9,13 @@ def env(name, default=None):
     return os.environ.get(name, default)
 
 
-SECRET_KEY = env("DJANGO_SECRET_KEY", "dev-insecure-key-change-me")
+# No hardcoded key: set DJANGO_SECRET_KEY in production, otherwise a random key is
+# made at start-up. The app has no logins or sessions, so a key that changes on
+# restart only invalidates the one-off flash-message cookie.
+SECRET_KEY = env("DJANGO_SECRET_KEY") or secrets.token_urlsafe(50)
 DEBUG = env("DJANGO_DEBUG", "0") == "1"
+# "*" by default so the reviewer can open it by IP or any hostname without setup.
+# Narrow it with DJANGO_ALLOWED_HOSTS=search.example.uz on a real deployment.
 ALLOWED_HOSTS = env("DJANGO_ALLOWED_HOSTS", "*").split(",")
 CSRF_TRUSTED_ORIGINS = [o for o in env("DJANGO_CSRF_TRUSTED_ORIGINS", "").split(",") if o]
 

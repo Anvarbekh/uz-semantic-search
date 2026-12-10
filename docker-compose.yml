@@ -4,27 +4,29 @@ x-app: &app
   environment:
     POSTGRES_DB: search
     POSTGRES_USER: search
-    POSTGRES_PASSWORD: search
+    POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-search}
     POSTGRES_HOST: db
-    DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:-change-me-in-production}
     DJANGO_ALLOWED_HOSTS: ${DJANGO_ALLOWED_HOSTS:-*}
   volumes:
     - media:/app/media
 
 services:
+  # PostgreSQL with the pgvector extension. Its port is not published:
+  # only the app containers can reach it, over the internal compose network.
   db:
-    image: pgvector/pgvector:pg17
+    image: ${PGVECTOR_IMAGE:-pgvector/pgvector:pg17}
     environment:
       POSTGRES_DB: search
       POSTGRES_USER: search
-      POSTGRES_PASSWORD: search
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-search}
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U search -d search"]
       interval: 3s
       timeout: 3s
-      retries: 20
+      retries: 30
+    restart: unless-stopped
 
   # One-shot job: creates the pgvector extension and the tables, then exits.
   migrate:
@@ -34,6 +36,7 @@ services:
       db:
         condition: service_healthy
 
+  # The website: upload, list, delete, search.
   web:
     <<: *app
     ports:
@@ -41,8 +44,10 @@ services:
     depends_on:
       migrate:
         condition: service_completed_successfully
+    restart: unless-stopped
 
-  # Reads PDFs, cuts them into chunks and computes embeddings in the background.
+  # Background indexer: PDF -> text -> chunks -> embeddings. Kept apart from the
+  # web process, so a 100-page upload never slows the page down.
   worker:
     <<: *app
     command: python manage.py run_worker
