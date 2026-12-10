@@ -19,3 +19,8 @@ class HighlightTests(SimpleTestCase):
         html = highlight("<script>alert(1)</script> soliq", "soliq")
         self.assertNotIn("<script>", html)
         self.assertIn("<mark>soliq</mark>", html)
+
+    def test_a_different_longer_word_is_not_marked(self):
+        html = highlight("иш ҳақи ва ҳақиқатда", "ish haqi")
+        self.assertIn("<mark>ҳақи</mark>", html)
+        self.assertNotIn("<mark>ҳақиқатда</mark>", html)

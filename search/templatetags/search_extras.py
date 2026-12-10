@@ -21,6 +21,15 @@ def _stem(word: str) -> str:
     return word if len(word) <= 5 else word[:-2]
 
 
+# How many letters of endings may follow the stem: "haqi" matches "haqining"
+# (+4) but not "haqiqatda" (+5), which is another word.
+_MAX_ENDING = 4
+
+
+def _matches(word: str, stems: set[str]) -> bool:
+    return any(word.startswith(s) and len(word) - len(s) <= _MAX_ENDING for s in stems)
+
+
 @register.filter
 def highlight(text: str, query: str):
     """Wrap words of `text` that match the query in <mark>.
@@ -39,7 +48,7 @@ def highlight(text: str, query: str):
 
     out, last = [], 0
     for m in _WORD.finditer(text):
-        if for_embedding(m.group(0)).lower().startswith(tuple(stems)):
+        if _matches(for_embedding(m.group(0)).lower(), stems):
             out.append(escape(text[last : m.start()]))
             out.append(f"<mark>{escape(m.group(0))}</mark>")
             last = m.end()
