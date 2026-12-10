@@ -6,7 +6,9 @@ from search.text import (
     cyrillic_to_latin,
     for_embedding,
     is_noise,
+    keyword_form,
     normalize_apostrophes,
+    query_terms,
 )
 
 
@@ -100,3 +102,36 @@ class NoiseTests(SimpleTestCase):
 
     def test_one_link_in_prose_is_kept(self):
         self.assertFalse(is_noise("Batafsil ma'lumot rasmiy saytda berilgan: https://lex.uz, u yerda qonun matni to'liq."))
+
+
+class KeywordTests(SimpleTestCase):
+    def test_query_terms_skip_short_and_common_words(self):
+        self.assertEqual(query_terms("ish haqi qanday hisoblanadi"), [("haqi", 8)])
+        self.assertEqual(query_terms("oylik qachon beriladi"), [("oylik", 9)])
+
+    def test_spelling_variants_meet(self):
+        self.assertEqual(keyword_form("бюджет"), keyword_form("byudjet"))
+        self.assertEqual(keyword_form("byudjet"), keyword_form("budjet"))
+
+
+class ShortTailTests(SimpleTestCase):
+    def test_short_heading_at_page_end_joins_previous_chunk(self):
+        long_a = "Birinchi gap " + "juda uzun so'zlar bilan davom etadi " * 9 + "."
+        long_b = "Ikkinchi gap " + "yana ko'p so'zlardan iborat bo'ladi " * 15 + "."
+        text = f"{long_a} {long_b} 31-bob. Umumiy qoidalar."
+        chunks = chunk_text(text, max_chars=600, overlap=120)
+        self.assertTrue(chunks[-1].endswith("31-bob. Umumiy qoidalar."))
+        self.assertGreater(len(chunks[-1]), 100)
+
+    def test_heading_before_a_long_sentence_is_not_a_chunk_of_its_own(self):
+        long_a = "Birinchi gap " + "juda uzun so'zlar bilan davom etadi " * 9 + "."
+        long_b = "Ikkinchi gap " + "yana ko'p so'zlardan iborat bo'ladi " * 15 + "."
+        chunks = chunk_text(f"{long_a} 31-bob. Umumiy qoidalar 527-modda. {long_b}", max_chars=600, overlap=120)
+        self.assertTrue(all(len(c) >= 50 for c in chunks), chunks)
+
+    def test_no_chunk_only_repeats_the_previous_one(self):
+        short = "Qisqa gap shu yerda."
+        long_b = "Uzun gap " + "ko'p so'zlardan iborat bo'lib davom etadi " * 13 + "."
+        chunks = chunk_text(" ".join([short] * 20 + [long_b]), max_chars=600, overlap=120)
+        for prev, nxt in zip(chunks, chunks[1:]):
+            self.assertNotIn(nxt, prev)

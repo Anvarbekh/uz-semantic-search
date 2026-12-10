@@ -63,6 +63,50 @@ def for_embedding(text: str) -> str:
     return normalize_apostrophes(cyrillic_to_latin(text))
 
 
+# --- word matching for highlighting (display only; ranking is by meaning) -------
+
+WORD_RE = re.compile(r"[\w'\u02bb\u02bc\u2018\u2019`]+")
+_Y_AFTER_CONSONANT = re.compile(r"(?<=[bcdfghjklmnpqrstvxz])y")
+
+# Question words and very common words carry no topic, so they are never
+# highlighted (words under 4 letters, like "va", "bu", "har", are skipped anyway).
+STOP_WORDS = {
+    "qanday", "qanaqa", "qaysi", "nima", "nimaga", "nega", "qachon", "qayerda", "qayerga",
+    "necha", "qancha", "kimga", "uchun", "bilan", "haqida", "bo'yicha", "orqali", "kabi",
+    "hamda", "yoki", "lekin", "ammo", "agar", "ushbu", "barcha", "boshqa", "tomonidan",
+    "mumkin", "kerak", "bo'ladi", "bo'lgan", "bo'lsa", "beriladi", "qilinadi", "qiladi",
+    "etiladi", "etadi", "olinadi", "hisoblanadi",
+}
+
+
+def keyword_form(text: str) -> str:
+    """Lower-case Latin form used for word matching. It also drops a "y" after a
+    consonant, so common spelling variants meet: byudjet/budjet, kompyuter/komputer."""
+    return _Y_AFTER_CONSONANT.sub("", for_embedding(text).lower())
+
+
+def query_terms(query: str) -> list[tuple[str, int]]:
+    """The query's keywords as (stem, longest allowed word).
+
+    Uzbek adds endings to words (maosh, maoshi, maoshlar), so a word matches by its
+    beginning: words longer than 5 letters lose their last 2 letters. A matching word
+    may be at most 4 letters longer than the query word, so "haqi" matches "haqining"
+    but not "haqiqatda", which is another word.
+    """
+    terms: list[tuple[str, int]] = []
+    for word in WORD_RE.findall(keyword_form(query)):
+        if len(word) < 4 or word in STOP_WORDS:
+            continue
+        term = (word if len(word) <= 5 else word[:-2], len(word) + 4)
+        if term not in terms:
+            terms.append(term)
+    return terms
+
+
+def word_matches(word: str, terms: list[tuple[str, int]]) -> bool:
+    return any(word.startswith(stem) and len(word) <= longest for stem, longest in terms)
+
+
 _URL_RE = re.compile(r"https?://|www\.", re.IGNORECASE)
 
 
@@ -119,25 +163,37 @@ def chunk_text(text: str, max_chars: int = 600, overlap: int = 120, min_chars: i
     chunks: list[str] = []
     current: list[str] = []
     length = 0
+    fresh = 0  # sentences in `current` that are new, not carried over as overlap
     for s in sentences:
         if current and length + 1 + len(s) > max_chars:
-            chunks.append(" ".join(current))
-            # carry the tail of the previous chunk over as overlap
-            tail, tail_len = [], 0
-            for prev in reversed(current):
-                if tail_len + len(prev) > overlap:
-                    break
-                tail.insert(0, prev)
-                tail_len += len(prev) + 1
-            current, length = tail, tail_len
+            if fresh and length >= min_chars:
+                chunks.append(" ".join(current))
+                # carry the tail of the previous chunk over as overlap
+                tail, tail_len = [], 0
+                for prev in reversed(current):
+                    if tail_len + len(prev) > overlap:
+                        break
+                    tail.insert(0, prev)
+                    tail_len += len(prev) + 1
+                current, length, fresh = tail, tail_len, 0
+            if not fresh and current and length + 1 + len(s) > max_chars:
+                # the overlap and the next sentence don't fit together: drop the
+                # overlap rather than emit a chunk that repeats the previous one
+                current, length = [], 0
+        # (a chunk under min_chars, e.g. a lone heading, is never emitted mid-page:
+        #  it takes the next sentence along, even if that passes max_chars)
         current.append(s)
         length += len(s) + 1
-    if current:
+        fresh += 1
+    if fresh:
         chunks.append(" ".join(current))
 
-    # A final chunk made only of overlap adds nothing: drop it if it is fully contained.
-    if len(chunks) > 1 and chunks[-1] in chunks[-2]:
-        chunks.pop()
+    # A short leftover at the end of the page means little alone:
+    # glue it to the previous chunk instead of keeping it as a separate result.
+    if len(chunks) > 1 and len(chunks[-1]) < min_chars:
+        tail = chunks.pop()
+        chunks[-1] = f"{chunks[-1]} {tail}"
+
     # A short piece survives only if it is a whole sentence; a few words that a
     # sentence leaves at the end of a page mean nothing on their own.
     return [c for c in chunks if len(c) >= min_chars or (len(c) >= 25 and c[-1] in ".!?…")]

@@ -154,3 +154,4 @@ class WeakMatchTests(TestCase):
         with mock.patch("search.embeddings.embed_query", return_value=unit(1)):
             response = self.client.get(reverse("index"), {"q": "byudjet"})
         self.assertNotContains(response, "Kuchli moslik topilmadi")
+
