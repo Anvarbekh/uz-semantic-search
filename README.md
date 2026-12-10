@@ -35,7 +35,7 @@ Keyin brauzerda oching: **http://SERVER_IP:8000**
 | Buyruq | Nima qiladi |
 |---|---|
 | `docker compose logs -f worker` | Hujjatlar qayta ishlanishini kuzatish |
-| `docker compose exec web python manage.py test` | Testlarni ishga tushirish (25 ta) |
+| `docker compose exec web python manage.py test` | Testlarni ishga tushirish (36 ta) |
 | `docker compose down` | To'xtatish (ma'lumotlar saqlanadi) |
 | `docker compose down -v` | To'xtatish va barcha ma'lumotni o'chirish |
 
@@ -54,7 +54,7 @@ Sozlamalar (ixtiyoriy, muhit o'zgaruvchilari orqali):
 
 ```
 Yuklash:  PDF ──► Document (status: "Tayyor emas") ──► navbat
-Worker:   PDF ──► sahifalar matni (pypdf) ──► tozalash ──► ~600 belgili bo'laklar
+Worker:   PDF ──► sahifalar matni (pypdf) ──► tozalash ──► ~600 belgili bo'laklar ──► shovqinni tashlash
               ──► kirill → lotin, apostroflar bir xil ──► multilingual-e5 ──► 768 ta sondan iborat vektor
               ──► PostgreSQL (pgvector) ──► status: "Tayyor"
 Qidiruv:  so'rov ──► xuddi shu normallashtirish ──► vektor ──► kosinus masofa bo'yicha eng yaqin bo'laklar
@@ -69,6 +69,7 @@ Qidiruv:  so'rov ──► xuddi shu normallashtirish ──► vektor ──►
 | **Bo'laklash: ~600 belgi, gap chegarasida, 120 belgi ustma-ust** | Butun sahifa juda keng (ma'no "suyulib" ketadi), bitta gap juda tor (kontekst yo'qoladi). Ustma-ust qism javob ikki bo'lak chegarasiga tushib qolsa ham uni yo'qotmaydi. Bo'lak hech qachon sahifadan chiqmaydi, shuning uchun sahifa raqami doim aniq. |
 | **Kirill → lotin va apostroflarni bir xillashtirish** | O'zbek hujjatlari ikki yozuvda bo'ladi, `o'`, `oʻ`, `o‘` esa turli belgilar. Model "Ўзбекистон" va "Oʻzbekiston"ni bir xil ko'rishi uchun ikkalasi ham bitta shaklga keltiriladi. Natijada lotincha so'rov kirillcha Mehnat kodeksidan javob topadi (pastdagi 1, 3, 6-misollar). |
 | **Fon rejimidagi worker** | 100 sahifali PDF'ni qayta ishlash CPU'da 1-2 daqiqa oladi. Sahifa kutib qolmasligi uchun bu ishni alohida jarayon bajaradi, foydalanuvchi esa holatni ("Tayyor emas" → "Tayyor") sahifani yangilamasdan ko'radi. Navbat sifatida Redis/Celery emas, baza ishlatiladi: `SELECT ... FOR UPDATE SKIP LOCKED`. Shu sababli `docker compose up --scale worker=2` bilan workerlarni ko'paytirsa ham bitta fayl ikki marta olinmaydi. |
+| **Shovqinli bo'laklarni tashlab yuborish** | Adabiyotlar ro'yxati, havolalar ro'yxati, raqamli jadvallar (bo'lakda 2+ havola yoki belgilarning 25% dan ko'pi raqam) va sahifa oxirida qolib ketgan, to'liq gap bo'lmagan parchalar indekslanmaydi. Ular hech qaysi savolga javob emas, lekin vektor fazoda har qanday qisqa so'rovga "o'rtacha yaqin" bo'lib, haqiqiy natijalarni pastga surardi. |
 | **Har sahifadan bitta natija** | Bir sahifaning qo'shni bo'laklari ko'pincha birga mos keladi. 10 ta natija 10 ta turli joyni ko'rsatishi uchun har sahifadan eng yaxshi bo'lak qoldiriladi. |
 | **pypdf** | Sof Python, yengil, matnli PDF'lar uchun yetarli. |
 | **Docker Compose** | Topshiriq sharti: bir-ikki buyruq bilan, kutubxona va bazani qo'lda o'rnatmasdan ishga tushishi kerak. Model image ichiga oldindan yuklangan. |
@@ -86,17 +87,24 @@ Qidiruv:  so'rov ──► xuddi shu normallashtirish ──► vektor ──►
 to'g'ri javoblar 82-88%, bog'liq bo'lmagan matn esa 75-80% atrofida chiqdi. Shuning uchun 80%
 "80% to'g'ri" degani emas: foiz mutlaq baho emas, nisbiy ko'rsatkich, asosiysi natijalarning **tartibi**.
 
+Shu sababli, agar **eng yaxshi natija ham 80% dan past** bo'lsa, sahifa "Kuchli moslik topilmadi"
+deb ogohlantiradi: hujjatlarda bu mavzu bo'lmasligi mumkin (chegarani `WEAK_MATCH_PERCENT` bilan
+o'zgartirish mumkin). Semantik qidiruv har doim eng yaqin 10 ta bo'lakni qaytaradi, mos javob
+umuman bo'lmasa ham; ogohlantirish shu holatni foydalanuvchiga ko'rsatadi.
+
+![Ogohlantirish](docs/screenshots/8-maosh-ogohlantirish.png)
+
 ---
 
 ## 4. Sinov: o'z hujjatlarimizda 7 ta so'rov
 
 Hujjatlar (`sample_docs/`): O'zbekiston Respublikasining **Mehnat kodeksi** (kirill yozuvida, 206 sahifa,
 lex.uz'dan) va Vikipediyadagi 7 ta maqola: Ish haqi, Soliq, Pensiya, Toshkent, Amir Temur,
-Fotosintez, Internet. Jami 267 sahifa, 2074 bo'lak. Bitta qidiruv ~40 ms.
+Fotosintez, Internet. Jami 267 sahifa, 1995 bo'lak. Bitta qidiruv ~40 ms.
 
 | # | So'rov | 1-natija | Nimani ko'rsatadi |
 |---|---|---|---|
-| 1 | ish haqi qanday hisoblanadi | Ish_haqi.pdf, 1-sahifa, 87,6%; keyin Mehnat kodeksi, 93-sahifa, "15-боб. Меҳнатга ҳақ тўлаш" | Topshiriqdagi misol; lotincha so'rov kirillcha matnni topadi |
+| 1 | ish haqi qanday hisoblanadi | Ish_haqi.pdf, 1-sahifa, 87,6%; keyin Mehnat kodeksining ish haqi bobi (92-93-sahifalar, "15-боб. Меҳнатга ҳақ тўлаш") | Topshiriqdagi misol; lotincha so'rov kirillcha matnni topadi |
 | 2 | o'simliklar quyosh nuridan qanday oziqlanadi | Fotosintez.pdf, 3-sahifa, 82,4% (top-3 to'liq shu fayl) | So'rovda "fotosintez" so'zi yo'q, faqat ma'no |
 | 3 | homilador ayollarga beriladigan ta'til | Mehnat kodeksi, 162-sahifa ("ҳомиладор аёллар"), 2-o'rinda 403-modda "антенатал таътил" | Lotin → kirill, sinonimlar |
 | 4 | davlat byudjetiga majburiy to'lovlar | Soliq.pdf, 1-sahifa, 82,6% | "soliq" so'zi so'rovda yo'q |
@@ -132,7 +140,7 @@ Fotosintez, Internet. Jami 267 sahifa, 2074 bo'lak. Bitta qidiruv ~40 ms.
 
 ![7](docs/screenshots/7-nafaqa-xato.png)
 
-Model "nafaqa" so'zi "pensiya" ma'nosida ekanini bilmaydi: Pensiya.pdf faqat 9-10-o'rinda.
+Model "nafaqa" so'zi "pensiya" ma'nosida ekanini bilmaydi: Pensiya.pdf faqat 9-o'rinda.
 Xuddi shu savol "pensiya yoshi" deb yozilsa, Pensiya.pdf'ning 7 ta sahifasi birinchi 7 o'rinni egallaydi.
 
 Hujjatlar ro'yxati va holati:
@@ -149,10 +157,12 @@ Hujjatlar ro'yxati va holati:
 | **Aniq atamalar, raqamlar, modda raqami** ("243-modda"), ismlar | Embedding ma'noni yaxshi, aniq so'zni esa kuchsiz ushlaydi | **Gibrid qidiruv**: PostgreSQL full-text (yoki BM25) + vektor, natijalarni RRF bilan birlashtirish |
 | **Foizlar bir-biriga yaqin** (80-88%) | e5 o'xshashlikni tor oraliqqa siqadi | Cross-encoder **reranker** (`BAAI/bge-reranker-v2-m3`): birinchi 50 ta nomzodni qayta baholaydi, tartib ham, foiz ham aniqroq bo'ladi |
 | **Skaner qilingan PDF** (rasm) | Ichida matn yo'q | Hozir "Xato: matn topilmadi" holati ko'rsatiladi. Yechim: matnsiz sahifalar uchun OCR (Tesseract, `uzb` va `uzb_cyrl`) |
-| **Katta hujjat ustunlik qiladi** | Noaniq so'rovda 1559 bo'lakli kodeks kichik maqolalarni bosib ketadi | Natijalarni hujjatlar bo'yicha diversifikatsiya qilish, bitta fayldan maksimal N natija |
-| **Jadvallar, ikki ustunli sahifa, adabiyotlar ro'yxati, havolalar** | Matn ajratishda tartib buziladi, "shovqinli" bo'laklar paydo bo'ladi | Layout'ni tushunadigan parser (PyMuPDF, pdfplumber), sarlavha/kolontitul va havola bo'limlarini filtrlash |
+| **Katta hujjat ustunlik qiladi** | Noaniq so'rovda 1555 bo'lakli kodeks kichik maqolalarni bosib ketadi | Natijalarni hujjatlar bo'yicha diversifikatsiya qilish, bitta fayldan maksimal N natija |
+| **Jadvallar, ikki ustunli sahifa, kolontitullar** | Matn ajratishda so'zlar tartibi buziladi (havola va raqamli ro'yxatlar allaqachon filtrlanadi) | Layout'ni tushunadigan parser (PyMuPDF, pdfplumber), takrorlanuvchi sarlavha va kolontitullarni olib tashlash |
 | **Javob sahifa chegarasida bo'linib qolsa** | Bo'lak sahifadan chiqmaydi | Sahifalararo ustma-ust bo'lak (boshlang'ich sahifa raqamini saqlagan holda) |
-| **Ajratib ko'rsatish (highlight)** | Faqat so'rov va matn bir yozuvda bo'lsa ishlaydi | Belgilashni lotinlashtirilgan matn ustida qilish |
+| **Imlo xatosi va norasmiy yozuv** ("budjet" o'rniga to'g'risi "byudjet") | Model so'zni bo'laklarga (token) ajratadi, xato yozilgan so'zning bo'laklari boshqacha | "byudjet" so'rovida Soliq.pdf 1-o'rinda (83,8%), "budjet"da 2-o'rinda. Yechim: ko'p uchraydigan variantlar lug'ati, trigram (pg_trgm) bilan noaniq qidiruvni qo'shish |
+| **Bitta so'zli so'rov** ("maosh") | Bitta so'zda kontekst kam, sinonim bo'lsa yanada qiyin | Hozir past natijada ogohlantirish chiqadi. Yechim: gibrid qidiruv va kattaroq model |
+| **Sariq belgilash** | Faqat matnda aynan bor so'zlar belgilanadi; faqat ma'no bo'yicha topilgan natijada sariq bo'lmasligi tabiiy | Belgilash maqsadi shu: "so'z mos keldimi yoki faqat ma'nomi" ko'rinib tursin |
 | **Indekslash tezligi** | CPU'da ~10 bo'lak/s (206 sahifa ≈ 2,5 daqiqa) | `--scale worker=N`, ONNX/kvantlangan model yoki GPU |
 
 ---
@@ -161,12 +171,14 @@ Hujjatlar ro'yxati va holati:
 
 - Lotin va kirill yozuvidagi hujjat va so'rovlar o'zaro qidiriladi.
 - Natija ustiga bosilsa, PDF aynan o'sha sahifada ochiladi (`#page=N`).
-- So'rov so'zlari parchada sariq bilan belgilanadi (o'zbekcha qo'shimchalarni hisobga olib: maosh → maoshi, maoshlar).
+- So'rov so'zlari parchada sariq bilan belgilanadi, o'zbekcha qo'shimchalarni hisobga olib (maosh → maoshi, maoshlar) va yozuvdan qat'i nazar: lotincha "haqi" kirillcha "ҳақи"ni ham belgilaydi.
+- Adabiyotlar ro'yxati va havolalar indekslanmaydi, ular natijalarni "ifloslantirmaydi".
+- Kuchli moslik bo'lmasa, sahifa ogohlantiradi.
 - Holat sahifani yangilamasdan yangilanadi: Navbatda → Qayta ishlanmoqda → Tayyor / Xato.
 - Bir vaqtda bir nechta fayl yuklash; tekshiruv: faqat PDF, hajm chegarasi, haqiqiy PDF imzosi (`%PDF-`).
 - Buzuq, parolli yoki skaner qilingan PDF tushunarli xato xabari bilan "Xato" holatiga o'tadi; worker to'xtab qolmaydi.
 - Worker ishlayotgan paytda o'chib qolsa, 15 daqiqadan keyin fayl avtomatik qayta navbatga qo'yiladi.
-- 25 ta test (haqiqiy PostgreSQL + pgvector bilan).
+- 36 ta test (haqiqiy PostgreSQL + pgvector bilan).
 
 ---
 
