@@ -1,4 +1,4 @@
-{% load static search_extras %}<!doctype html>
+{% load static l10n search_extras %}<!doctype html>
 <html lang="uz">
 <head>
   <meta charset="utf-8">
@@ -40,7 +40,7 @@
                 <span class="page">{{ h.page }}-sahifa</span>
                 <span class="sim" title="Kosinus o'xshashligi">{{ h.similarity }}%</span>
               </div>
-              <div class="bar"><div style="width: {{ h.similarity }}%"></div></div>
+              <div class="bar"><div style="width: {{ h.similarity|unlocalize }}%"></div></div>
               <p class="snippet">{{ h.text|highlight:query }}</p>
             </li>
           {% endfor %}
