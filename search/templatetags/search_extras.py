@@ -4,22 +4,44 @@ from django import template
 from django.utils.html import escape
 from django.utils.safestring import mark_safe
 
+from search.text import for_embedding
+
 register = template.Library()
 
-_APOS = "['ʻʼ‘’`´]"
+_WORD = re.compile(r"[\w'ʻʼ‘’`]+")
+
+# Question words carry no topic, so they are not highlighted.
+_SKIP = {"qanday", "qanaqa", "qaysi", "nima", "nimaga", "nega", "qachon", "qayerda",
+         "qayerga", "necha", "qancha", "kimga", "uchun", "bilan", "haqida", "bo'yicha"}
+
+
+def _stem(word: str) -> str:
+    """Uzbek adds endings to words (maosh, maoshi, maoshlar), so a word matches
+    by its beginning: words longer than 5 letters lose their last 2 letters."""
+    return word if len(word) <= 5 else word[:-2]
 
 
 @register.filter
 def highlight(text: str, query: str):
-    """Wrap the query's words in <mark>. Uzbek adds endings to words (maosh, maoshi,
-    maoshlar), so a word matches by its beginning, not exactly."""
-    safe = escape(text)
-    terms = {t.lower() for t in re.findall(r"[\w'ʻʼ‘’]+", query or "") if len(t) >= 4}
-    if not terms:
-        return safe
-    patterns = []
-    for term in sorted(terms, key=len, reverse=True):
-        stem = term if len(term) <= 5 else term[:-2]
-        patterns.append(re.escape(stem).replace("'", _APOS).replace("ʻ", _APOS).replace("ʼ", _APOS))
-    regex = re.compile(r"\b(?:%s)\w*" % "|".join(patterns), re.IGNORECASE)
-    return mark_safe(regex.sub(lambda m: f"<mark>{m.group(0)}</mark>", safe))
+    """Wrap words of `text` that match the query in <mark>.
+
+    Both sides are compared in the same normalised Latin form, so a Latin query
+    also marks Cyrillic text ("ish haqi" marks "иш ҳақи"). Only words that are
+    literally present are marked: a result found purely by meaning has none.
+    """
+    stems = {
+        _stem(w)
+        for w in _WORD.findall(for_embedding(query or "").lower())
+        if len(w) >= 4 and w not in _SKIP
+    }
+    if not stems:
+        return escape(text)
+
+    out, last = [], 0
+    for m in _WORD.finditer(text):
+        if for_embedding(m.group(0)).lower().startswith(tuple(stems)):
+            out.append(escape(text[last : m.start()]))
+            out.append(f"<mark>{escape(m.group(0))}</mark>")
+            last = m.end()
+    out.append(escape(text[last:]))
+    return mark_safe("".join(out))
