@@ -137,3 +137,20 @@ class ViewTests(TestCase):
         self.assertContains(response, "qollanma.pdf")
         self.assertContains(response, "7-sahifa")
         self.assertContains(response, "100.0%")
+
+
+@override_settings(MEDIA_ROOT="/tmp/test-media")
+class WeakMatchTests(TestCase):
+    def test_warns_when_best_result_is_weak(self):
+        doc = make_doc()
+        Chunk.objects.create(document=doc, page=1, text="boshqa mavzu", embedding=unit(1, 1.5))  # cos 0.55
+        with mock.patch("search.embeddings.embed_query", return_value=unit(1)):
+            response = self.client.get(reverse("index"), {"q": "budjet"})
+        self.assertContains(response, "Kuchli moslik topilmadi")
+
+    def test_no_warning_for_strong_match(self):
+        doc = make_doc()
+        Chunk.objects.create(document=doc, page=1, text="davlat byudjeti", embedding=unit(1))
+        with mock.patch("search.embeddings.embed_query", return_value=unit(1)):
+            response = self.client.get(reverse("index"), {"q": "byudjet"})
+        self.assertNotContains(response, "Kuchli moslik topilmadi")

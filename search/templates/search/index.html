@@ -30,6 +30,9 @@
       {% if not_ready %}
         <p class="note">{{ not_ready }} ta hujjat hali tayyor emas, ular qidiruvga kirmagan.</p>
       {% endif %}
+      {% if weak %}
+        <p class="note">Kuchli moslik topilmadi: eng yaqin natija ham {{ weak_percent|floatformat:0 }}% dan past. Hujjatlarda bu mavzu bo'lmasligi mumkin, so'rovni boshqacha yoki to'liqroq yozib ko'ring.</p>
+      {% endif %}
       {% if hits %}
         <h2>Eng yaqin {{ hits|length }} ta natija</h2>
         <ol>

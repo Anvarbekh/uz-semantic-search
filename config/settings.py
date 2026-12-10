@@ -87,4 +87,6 @@ EMBEDDING_DIM = 768
 CHUNK_MAX_CHARS = int(env("CHUNK_MAX_CHARS", "600"))
 CHUNK_OVERLAP_CHARS = int(env("CHUNK_OVERLAP_CHARS", "120"))
 RESULT_LIMIT = 10
+# Below this best score the page warns that no strong match was found (see README, section 3).
+WEAK_MATCH_PERCENT = float(env("WEAK_MATCH_PERCENT", "80"))
 WORKER_POLL_SECONDS = float(env("WORKER_POLL_SECONDS", "2"))

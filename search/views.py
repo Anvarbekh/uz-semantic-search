@@ -33,6 +33,9 @@ def index(request):
             messages.error(request, "Qidiruvda xato yuz berdi. Keyinroq qayta urinib ko'ring.")
             context["hits"] = []
         context["searched"] = True
+        hits = context["hits"]
+        context["weak"] = bool(hits) and hits[0].similarity < settings.WEAK_MATCH_PERCENT
+        context["weak_percent"] = settings.WEAK_MATCH_PERCENT
     return render(request, "search/index.html", context)
 
 
