@@ -80,6 +80,7 @@ class ChunkTests(SimpleTestCase):
     def test_tiny_fragments_are_dropped(self):
         self.assertEqual(chunk_text("12"), [])
         self.assertEqual(chunk_text(""), [])
+        self.assertEqual(chunk_text("маълумотларнинг хусусияти ҳамда"), [])
 
 
 class NoiseTests(SimpleTestCase):

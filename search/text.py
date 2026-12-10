@@ -104,12 +104,13 @@ def _hard_split(sentence: str, max_chars: int) -> list[str]:
     return parts
 
 
-def chunk_text(text: str, max_chars: int = 600, overlap: int = 120, min_chars: int = 25) -> list[str]:
+def chunk_text(text: str, max_chars: int = 600, overlap: int = 120, min_chars: int = 50) -> list[str]:
     """Cut one page into chunks of about max_chars, on sentence borders.
 
     Consecutive chunks share up to `overlap` characters, so an answer that sits on
     the border of two chunks is still whole in one of them. Chunks shorter than
-    min_chars (page numbers, running headers) are dropped.
+    min_chars are dropped unless they are a whole sentence (page numbers,
+    running headers, a few words left at the end of a page).
     """
     sentences = []
     for s in _sentences(text):
@@ -137,4 +138,6 @@ def chunk_text(text: str, max_chars: int = 600, overlap: int = 120, min_chars: i
     # A final chunk made only of overlap adds nothing: drop it if it is fully contained.
     if len(chunks) > 1 and chunks[-1] in chunks[-2]:
         chunks.pop()
-    return [c for c in chunks if len(c) >= min_chars]
+    # A short piece survives only if it is a whole sentence; a few words that a
+    # sentence leaves at the end of a page mean nothing on their own.
+    return [c for c in chunks if len(c) >= min_chars or (len(c) >= 25 and c[-1] in ".!?…")]
